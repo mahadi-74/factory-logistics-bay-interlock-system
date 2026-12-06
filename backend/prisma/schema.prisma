@@ -1,0 +1,160 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum JunctionMode {
+  AUTOMATIC
+  MANUAL
+  EMERGENCY
+  DEGRADED
+}
+
+enum SignalPhase {
+  ALL_RED
+  NS_GREEN
+  NS_YELLOW
+  EW_GREEN
+  EW_YELLOW
+}
+
+enum Direction {
+  NORTH
+  SOUTH
+  EAST
+  WEST
+}
+
+enum VehicleType {
+  EMERGENCY
+  TRUCK
+  FORKLIFT
+  EMPLOYEE_VEHICLE
+}
+
+enum ControllerStatus {
+  ONLINE
+  PENDING_ACK
+  NACK
+  OFFLINE
+  TIMEOUT
+}
+
+model Junction {
+  id                     String           @id
+  name                   String
+  mode                   JunctionMode     @default(AUTOMATIC)
+  desiredPhase           SignalPhase      @default(ALL_RED)
+  actualPhase            SignalPhase      @default(ALL_RED)
+  desiredSignals         Json
+  actualSignals          Json
+  targetPhase            SignalPhase?
+  transitionId           String?
+  transitionStartedAt    DateTime?
+  phaseEnteredAt         DateTime         @default(now())
+  manualExpiresAt        DateTime?
+  controllerStatus       ControllerStatus @default(ONLINE)
+  pendingCommandId       String?
+  pendingCommandPhase    SignalPhase?
+  pendingCommandSignals  Json?
+  pendingCommandIssuedAt DateTime?
+  pendingCommandDeadline DateTime?
+  degradedReason         String?
+  yellowDurationMs       Int              @default(5000)
+  allRedDurationMs       Int              @default(2000)
+  minGreenDurationMs     Int              @default(5000)
+  ackTimeoutMs           Int              @default(3000)
+  starvationThresholdSec Int              @default(30)
+  defaultManualTtlSec    Int              @default(60)
+  version                Int              @default(1)
+  createdAt              DateTime         @default(now())
+  updatedAt              DateTime         @updatedAt
+
+  queues          DirectionQueue[]
+  queuedVehicles  QueuedVehicle[]
+  processedEvents ProcessedTelemetryEvent[]
+  sequenceTrackers SequenceTracker[]
+  auditLogs       AuditLog[]
+}
+
+model DirectionQueue {
+  id              String    @id @default(cuid())
+  junctionId      String
+  direction       Direction
+  vehicleCount    Int       @default(0)
+  emergencyCount  Int       @default(0)
+  truckCount      Int       @default(0)
+  forkliftCount   Int       @default(0)
+  employeeCount   Int       @default(0)
+  oldestArrivedAt DateTime?
+  updatedAt       DateTime  @updatedAt
+
+  junction Junction @relation(fields: [junctionId], references: [id], onDelete: Cascade)
+
+  @@unique([junctionId, direction])
+  @@index([junctionId])
+}
+
+model QueuedVehicle {
+  id          String      @id @default(cuid())
+  junctionId  String
+  direction   Direction
+  vehicleId   String
+  vehicleType VehicleType
+  arrivedAt   DateTime    @default(now())
+
+  junction Junction @relation(fields: [junctionId], references: [id], onDelete: Cascade)
+
+  @@unique([junctionId, vehicleId])
+  @@index([junctionId, direction])
+}
+
+model ProcessedTelemetryEvent {
+  eventId     String   @id
+  junctionId  String
+  eventType   String
+  sequenceNo  Int
+  outcome     String
+  processedAt DateTime @default(now())
+
+  junction Junction @relation(fields: [junctionId], references: [id], onDelete: Cascade)
+
+  @@index([junctionId])
+}
+
+model SequenceTracker {
+  id             String   @id @default(cuid())
+  junctionId     String
+  streamKey      String
+  lastSequenceNo Int
+  updatedAt      DateTime @updatedAt
+
+  junction Junction @relation(fields: [junctionId], references: [id], onDelete: Cascade)
+
+  @@unique([junctionId, streamKey])
+  @@index([junctionId])
+}
+
+model AuditLog {
+  id         String       @id @default(cuid())
+  junctionId String
+  eventType  String
+  direction  Direction?
+  mode       JunctionMode
+  actor      String
+  summary    String
+  payload    Json
+  createdAt  DateTime     @default(now())
+
+  junction Junction @relation(fields: [junctionId], references: [id], onDelete: Cascade)
+
+  @@index([junctionId, createdAt])
+  @@index([junctionId, eventType])
+  @@index([junctionId, direction])
+  @@index([junctionId, mode])
+}
