@@ -9,6 +9,10 @@ export function getPrismaClient(): PrismaClient {
         process.env.NODE_ENV === "development"
           ? ["warn", "error"]
           : ["error"],
+      transactionOptions: {
+        maxWait: 10000, // wait up to 10s for a database connection
+        timeout: 20000, // allow up to 20s for interactive transactions
+      },
     });
   }
   return prismaInstance;
