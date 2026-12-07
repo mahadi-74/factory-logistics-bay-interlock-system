@@ -24,7 +24,7 @@ dotenv.config();
 
 async function bootstrap(): Promise<void> {
   const port = Number(process.env.PORT ?? 4000);
-  const corsOrigin = process.env.CORS_ORIGIN ?? "http://localhost:5173";
+  const corsOrigin = process.env.CORS_ORIGIN;
   const useInMemory = process.env.USE_IN_MEMORY_DB === "true";
 
   const clock = new SystemClock();
